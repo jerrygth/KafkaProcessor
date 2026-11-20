@@ -41,7 +41,10 @@ public class UserActivity {
     }
 
     public boolean isComplete() {
-        return events != null && events.contains("PURCHASE") || events.size() > 5;
+        if(events == null){
+            return false;
+        }
+        return events.contains("PURCHASE") || events.size() > 5;
     }
 
     public boolean isConverted() {

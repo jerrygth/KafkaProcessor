@@ -16,7 +16,14 @@ public class VolumeAnalyzer {
     private double averageVolume;
     private int dataPoints;
 
+    public void setSymbol(String symbol) {
+       if(symbol != null ||  !symbol.trim().isEmpty()) {
+            this.symbol = symbol;
+        }
+    }
+
     public VolumeAnalyzer addVolume(long volume) {
+
         this.currentVolume = volume;
         this.averageVolume = ((averageVolume * dataPoints) + volume) / (dataPoints + 1);
         this.dataPoints++;

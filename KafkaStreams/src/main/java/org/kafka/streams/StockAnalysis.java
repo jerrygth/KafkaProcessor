@@ -54,7 +54,10 @@ public class StockAnalysis {
         //Stock price moving average calculation
         stockPriceStream.groupBy((key,stock) -> stock.getSymbol(), Grouped.with(Serdes.String(), stockProtobufSerde)).
                 windowedBy(TimeWindows.of(Duration.ofMinutes(5)).advanceBy(Duration.ofMinutes(1))).
-                aggregate(()-> new StockMovingAverage(),(key,stock,aggregate) -> aggregate.updateAverage(stock.getPrice(),stock.getTimestamp()),
+                aggregate(()-> new StockMovingAverage(),(key,stock,aggregate) -> {aggregate.setSymbol(key);
+                    aggregate.updateAverage(stock.getPrice(),stock.getTimestamp());
+                    return aggregate;
+                },
                         Materialized.<String, StockMovingAverage, WindowStore<Bytes, byte[]>>as("stock-moving-averages")
                                 .withKeySerde(Serdes.String())
                                 .withValueSerde(new JsonSerde<>(StockMovingAverage.class))
@@ -70,7 +73,10 @@ public class StockAnalysis {
                 .windowedBy(TimeWindows.of(Duration.ofMinutes(1)))
                 .aggregate(
                         () -> new VolumeAnalyzer(),
-                        (key, stock, analyzer) -> analyzer.addVolume(stock.getVolume()),
+                        (key, stock, analyzer) -> {analyzer.setSymbol(key);
+                            analyzer.addVolume(stock.getVolume());
+                            return analyzer;
+                            },
                         Materialized.<String,VolumeAnalyzer,WindowStore<Bytes,byte[]>>as("volume-analysis")
                                 .withKeySerde(Serdes.String())
                                 .withValueSerde(new JsonSerde<>(VolumeAnalyzer.class))
@@ -106,14 +112,13 @@ public class StockAnalysis {
 
     private String createVolumeSurgeAlert(VolumeAnalyzer analyzer) {
         try {
-            Map<String, Object> alert = Map.of(
-                    "alertType", "VOLUME_SURGE",
-                    "symbol", analyzer.getSymbol(),
-                    "currentVolume", analyzer.getCurrentVolume(),
-                    "averageVolume", analyzer.getAverageVolume(),
-                    "surgeMultiplier", analyzer.getSurgeMultiplier(),
-                    "timestamp", System.currentTimeMillis()
-            );
+            Map<String, Object> alert = new HashMap<>();
+            alert.put("alertType", "VOLUME_SURGE");
+            alert.put("symbol", analyzer.getSymbol());
+            alert.put("currentVolume", analyzer.getCurrentVolume());
+            alert.put("averageVolume", analyzer.getAverageVolume());
+            alert.put("surgeMultiplier", analyzer.getSurgeMultiplier());
+            alert.put("timestamp", System.currentTimeMillis());
             return objectMapper.writeValueAsString(alert);
         } catch (Exception e) {
             logger.error("Error creating volume surge alert", e);

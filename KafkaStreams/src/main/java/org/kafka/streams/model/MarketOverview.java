@@ -1,5 +1,7 @@
 package org.kafka.streams.model;
 
+import com.fasterxml.jackson.annotation.JsonAutoDetect;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import org.kafka.producer.model.protobuf.StockPriceProto;
 
@@ -8,6 +10,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+@JsonAutoDetect(
+        fieldVisibility = JsonAutoDetect.Visibility.ANY,
+        getterVisibility = JsonAutoDetect.Visibility.PUBLIC_ONLY,
+        isGetterVisibility = JsonAutoDetect.Visibility.PUBLIC_ONLY,
+        setterVisibility = JsonAutoDetect.Visibility.NONE
+)
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class MarketOverview {
     private long totalVolume = 0;
@@ -32,10 +40,12 @@ public class MarketOverview {
         return symbolCount > 0 ? totalValue / totalVolume : 0;
     }
 
+    @JsonIgnore
     public List<String> getTopGainers() {
         return symbols.subList(0, Math.min(3, symbols.size()));
     }
 
+    @JsonIgnore
     public List<String> getTopLosers() {
         return symbols.subList(Math.max(0, symbols.size() - 3), symbols.size());
     }

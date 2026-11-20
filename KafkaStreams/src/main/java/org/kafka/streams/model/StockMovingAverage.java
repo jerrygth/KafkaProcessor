@@ -23,6 +23,12 @@ public class StockMovingAverage {
         return this;
     }
 
+    public void setSymbol(String symbol) {
+        if(symbol != null ||  !symbol.trim().isEmpty()) {
+            this.symbol = symbol;
+        }
+    }
+
     public boolean hasSignificantChange() {
         if(previousAverage == 0) {
             return false; // Avoid division by zero

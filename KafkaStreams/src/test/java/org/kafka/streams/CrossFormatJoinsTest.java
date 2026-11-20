@@ -34,16 +34,10 @@ class CrossFormatJoinsTest {
     @Test
     void testExtractStockSymbolFromSearch() throws Exception {
         UserEventProto.UserEvent event = UserEventProto.UserEvent.newBuilder()
-                .setEventType("SEARCH")
-                .setPage("AAPL stock price")
-                .build();
-
-        Method method = CrossFormatJoins.class.getDeclaredMethod("extractStockSymbolFromSearch", UserEventProto.UserEvent.class);
-        method.setAccessible(true);
-
-        String result = (String) method.invoke(crossFormatJoins, event);
-
-        assertEquals("AAPL", result);
+                .setEventType("SEARCH").setPage("/search?q=tcs").build();
+        Method m = CrossFormatJoins.class.getDeclaredMethod("extractStockSymbolFromSearch", UserEventProto.UserEvent.class);
+        m.setAccessible(true);
+        assertEquals("TCS", m.invoke(crossFormatJoins, event));
     }
 
     @Test
@@ -54,6 +48,15 @@ class CrossFormatJoinsTest {
         String result = (String) method.invoke(crossFormatJoins, (UserEventProto.UserEvent) null);
 
         assertNull(result);
+    }
+
+    @Test
+    void testExtractStockSymbol_NonSearchPage() throws Exception {
+        UserEventProto.UserEvent event = UserEventProto.UserEvent.newBuilder()
+                .setEventType("SEARCH").setPage("/page/123").build();
+        Method m = CrossFormatJoins.class.getDeclaredMethod("extractStockSymbolFromSearch", UserEventProto.UserEvent.class);
+        m.setAccessible(true);
+        assertNull(m.invoke(crossFormatJoins, event));
     }
 
     @Test
