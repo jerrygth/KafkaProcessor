@@ -196,6 +196,7 @@ public class KafkaConsumer {
         } catch (Exception e) {
             logger.error("Error processing sensor data avro message", e);
             meterRegistry.counter("kafka.consumer.errors", "format", "avro", "topic", topic).increment();
+            throw e;
         } finally {
             sample.stop(messageProcessingTime);
             MDC.clear();
@@ -246,6 +247,7 @@ public class KafkaConsumer {
         } catch (Exception e) {
             logger.error("Error processing weather data avro message", e);
             meterRegistry.counter("kafka.consumer.errors", "format", "avro", "topic", topic).increment();
+            throw e;
         } finally {
             sample.stop(messageProcessingTime);
             MDC.clear();

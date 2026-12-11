@@ -120,4 +120,10 @@ echo "Creating weather-topic if not exists..."
   --replication-factor 3 \
   --config min.insync.replicas=2
 
+for t in stock-prices-protobuf user-events-protobuf iot-sensors-avro weather-data-avro; do
+  /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka1:9092,kafka2:9094,kafka3:9096 \
+    --create --if-not-exists --topic "$t.DLT" \
+    --partitions 3 --replication-factor 3 --config min.insync.replicas=2
+done
+
 echo "Topic creation completed."

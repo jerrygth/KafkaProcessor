@@ -1,16 +1,25 @@
 spring:
   application:
     name: kafka-streams-analytics
+
   kafka:
     bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:kafka1:9092,kafka2:9094,kafka3:9096}
-    schema-registry:
-      url: ${SPRING_KAFKA_PROPERTIES_SCHEMA_REGISTRY_URL:http://schema-registry:8081}
+
     streams:
-      application-id: kafka-streams-analytics
-      replication-factor: 3
-      num-stream-threads: 2
-      state:
-        dir: /data/kafka-streams
+      application-id: ${SPRING_KAFKA_STREAMS_APPLICATION_ID:kafka-streams-analytics}
+
+      replication-factor: ${SPRING_KAFKA_STREAMS_REPLICATION_FACTOR:3}
+
+      state-dir: ${SPRING_KAFKA_STREAMS_STATE_DIR:/data/kafka-streams}
+
+      properties:
+        "[num.stream.threads]": 2
+
+        "[default.key.serde]": org.apache.kafka.common.serialization.Serdes$StringSerde
+
+        "[default.value.serde]": org.apache.kafka.common.serialization.Serdes$StringSerde
+
+        "[schema.registry.url]": ${SPRING_KAFKA_PROPERTIES_SCHEMA_REGISTRY_URL:http://schema-registry:8081}
 # Custom producer topics configuration
 producer:
   topics:
@@ -42,3 +51,6 @@ management:
         enabled: true
       show-details: always
       show-components: always
+      group:
+        readiness:
+          include: readinessState,kafkaStreams

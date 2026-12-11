@@ -42,10 +42,7 @@ spec:
         port: 9092
         type: internal
         tls: false
-      - name: controller  # Required for KRaft
-        port: 9093
-        type: internal
-        tls: false
+
         
     # BROKER CONFIG
     config:

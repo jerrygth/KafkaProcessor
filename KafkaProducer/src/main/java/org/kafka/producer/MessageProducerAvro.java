@@ -15,6 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -66,9 +67,10 @@ public class MessageProducerAvro {
     private static final String[] LOCATIONS =
             {"warehouse_1", "warehouse_2", "office_floor_1", "office_floor_2", "parking_lot"};
 
+    private final KafkaProperties kafkaProperties;
 
-
-    MessageProducerAvro(MeterRegistry meterRegistry){
+    MessageProducerAvro(MeterRegistry meterRegistry, KafkaProperties kafkaProperties) {
+        this.kafkaProperties = kafkaProperties;
         this.meterRegistry = meterRegistry;
         this.messageCounter =  Counter.builder("kafka.producer.avro.messages")
                 .description("Number of avro messages produced")
@@ -101,24 +103,18 @@ public class MessageProducerAvro {
     }
 
     private void initializeAvroTemplates() {
-        Map<String, Object> avroProps = createBaseProducerProps();
-        avroProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, KafkaAvroSerializer.class);
-        avroProps.put("schema.registry.url", schemaRegistryUrl);
-        avroProps.put("auto.register.schemas", true);
-        avroProps.put("use.latest.version", true);
-
-        // Sensor Avro template
-        DefaultKafkaProducerFactory<String, GenericRecord> sensorFactory =
-                new DefaultKafkaProducerFactory<>(avroProps);
-        this.avroSensorTemplate = new KafkaTemplate<>(sensorFactory);
-
-        // Weather Avro template
-        DefaultKafkaProducerFactory<String, GenericRecord> weatherFactory =
-                new DefaultKafkaProducerFactory<>(avroProps);
-        this.avroWeatherTemplate = new KafkaTemplate<>(weatherFactory);
-
-        // Initialize Avro schemas
+        this.avroSensorTemplate  = new KafkaTemplate<>(new DefaultKafkaProducerFactory<>(avroProps("sensor")));
+        this.avroWeatherTemplate = new KafkaTemplate<>(new DefaultKafkaProducerFactory<>(avroProps("weather")));
         initializeAvroSchemas();
+    }
+
+    private Map<String, Object> avroProps(String name) {
+        Map<String, Object> p = ProducerProps.from(kafkaProperties, name);
+        p.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, KafkaAvroSerializer.class);
+        p.put("schema.registry.url", schemaRegistryUrl);
+        p.put("auto.register.schemas", true);
+        p.put("use.latest.version", true);
+        return p;
     }
 
     private void initializeAvroSchemas() {

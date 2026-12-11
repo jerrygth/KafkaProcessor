@@ -14,6 +14,7 @@ import org.kafka.producer.model.protobuf.UserEventProto;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -25,6 +26,7 @@ import org.slf4j.Logger;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadFactory;
@@ -66,7 +68,10 @@ public class MessageProducerProtoBuff {
     private static final String[] STOCK_SYMBOLS =
             {"TCS", "INFY", "TSLA", "TATAMOTORS", "META", "NVDA", "NFLX"};
 
-    public MessageProducerProtoBuff(MeterRegistry meterRegistry){
+    private final KafkaProperties kafkaProperties;
+
+    public MessageProducerProtoBuff(MeterRegistry meterRegistry, KafkaProperties kafkaProperties) {
+        this.kafkaProperties = kafkaProperties;
         this.meterRegistry = meterRegistry;
         this.messageCounter =  Counter.builder("kafka.producer.protobuf.messages")
                 .description("Number of protobuf messages produced")
@@ -99,22 +104,18 @@ public class MessageProducerProtoBuff {
     }
 
     private void initializeProtobufTemplates(){
-        Map<String, Object> protobufProps = createBaseProducerProps();
-        protobufProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, KafkaProtobufSerializer.class);
-        protobufProps.put("schema.registry.url", schemaRegistryUrl);
-        protobufProps.put("auto.register.schemas", true);
-        protobufProps.put("use.latest.version", true);
-
-        DefaultKafkaProducerFactory<String, StockPriceProto.StockPrice> protobufProducerFactory =
-                new DefaultKafkaProducerFactory<>(protobufProps);
-        this.stockPriceKafkaTemplate = new KafkaTemplate<>(protobufProducerFactory);
-
-        DefaultKafkaProducerFactory<String, UserEventProto.UserEvent> userEventsProducerFactory =
-                new DefaultKafkaProducerFactory<>(protobufProps);
-        this.userEventsKafkaTemplate = new KafkaTemplate<>(userEventsProducerFactory);
+        this.stockPriceKafkaTemplate = new KafkaTemplate<>(new DefaultKafkaProducerFactory<>(protobufProps("stock")));
+        this.userEventsKafkaTemplate = new KafkaTemplate<>(new DefaultKafkaProducerFactory<>(protobufProps("user-events")));
     }
 
-
+    private Map<String, Object> protobufProps(String name) {
+        Map<String, Object> p = ProducerProps.from(kafkaProperties, name);
+        p.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, KafkaProtobufSerializer.class);
+        p.put("schema.registry.url", schemaRegistryUrl);
+        p.put("auto.register.schemas", true);
+        p.put("use.latest.version", true);
+        return p;
+    }
     private Map<String, Object> createBaseProducerProps() {
         Map<String, Object> props = new HashMap<>();
         props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
@@ -142,15 +143,17 @@ public class MessageProducerProtoBuff {
                MDC.put("format", "protobuf");
 
                String symbol = STOCK_SYMBOLS[random.nextInt(STOCK_SYMBOLS.length)];
+               double price = generateStockPrice(symbol);
+               double halfSpread = Math.max(0.01, round2(price * 0.0005));
                StockPriceProto.StockPrice stockPrice = StockPriceProto.StockPrice.newBuilder()
                        .setSymbol(symbol)
-                       .setPrice(generateStockPrice(symbol))
+                       .setPrice(price)
                        .setVolume(random.nextInt(1000000) + 10000)
                        .setTimestamp(System.currentTimeMillis())
                        .setExchange("NSD")
-                       .setBid(generateStockPrice(symbol) - 0.01)
-                       .setAsk(generateStockPrice(symbol) + 0.01)
-                       .setMarketCap(random.nextLong() % 1000000000000L)
+                       .setBid(price - halfSpread)
+                       .setAsk(price + halfSpread)
+                       .setMarketCap(random.nextLong(1_000_000_000L, 1_000_000_000_000L))
                        .build();
                sendProtobufMessage(stockPriceKafkaTemplate, stockProtobufTopic, symbol, stockPrice);
                messageCounter.increment();
@@ -180,7 +183,7 @@ public class MessageProducerProtoBuff {
                         : "/page/" + random.nextInt(1000);
                 String userId = "user_" + (random.nextInt(50000) + 1);
                 UserEventProto.UserEvent userEvent = UserEventProto.UserEvent.newBuilder()
-                        .setEventId(java.util.UUID.randomUUID().toString())
+                        .setEventId(UUID.randomUUID().toString())
                         .setUserId(userId)
                         .setEventType(eventType)
                         .setTimestamp(System.currentTimeMillis())
@@ -232,12 +235,15 @@ public class MessageProducerProtoBuff {
             case "META" -> 250.0;
             case "NVDA" -> 400.0;
             case "NFLX" -> 450.0;
+            case "TATAMOTORS" -> 900.0;
             default -> 100.0;
         };
 
         double variation = (random.nextGaussian() * 0.02 + 1);
         return Math.round(basePrice * variation * 100.0) / 100.0;
     }
+
+    private static double round2(double v) { return Math.round(v * 100.0) / 100.0; }
 
     private double generateSensorValue() {
         return Math.round((random.nextGaussian() * 10 + 25) * 100.0) / 100.0;

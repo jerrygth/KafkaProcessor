@@ -2,12 +2,18 @@ package org.kafka.consumer.config;
 
 import io.confluent.kafka.serializers.KafkaAvroDeserializer;
 import io.confluent.kafka.serializers.KafkaAvroDeserializerConfig;
+import io.confluent.kafka.serializers.KafkaAvroSerializer;
 import io.confluent.kafka.serializers.protobuf.KafkaProtobufDeserializer;
 import io.confluent.kafka.serializers.protobuf.KafkaProtobufDeserializerConfig;
+import io.confluent.kafka.serializers.protobuf.KafkaProtobufSerializer;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.avro.generic.GenericRecord;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.common.serialization.StringSerializer;
 import org.kafka.producer.model.protobuf.StockPriceProto;
 import org.kafka.producer.model.protobuf.UserEventProto;
 import org.slf4j.Logger;
@@ -17,13 +23,15 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
-import org.springframework.kafka.core.ConsumerFactory;
-import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
-import org.springframework.kafka.core.MicrometerConsumerListener;
+import org.springframework.kafka.core.*;
 import org.springframework.kafka.listener.ContainerProperties;
+import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
+import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.kafka.support.ExponentialBackOffWithMaxRetries;
 import org.springframework.kafka.support.serializer.ErrorHandlingDeserializer;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @Configuration
@@ -47,6 +55,11 @@ public class KafkaConsumerConfig {
 
     @Value("${consumer.group-id.weather:weather-consumer-group}")
     private String weatherConsumerGroupId;
+
+    @Value("${consumer.concurrency.stock:3}")       private int stockConcurrency;
+    @Value("${consumer.concurrency.user-events:2}") private int userEventsConcurrency;
+    @Value("${consumer.concurrency.sensors:2}")     private int sensorsConcurrency;
+    @Value("${consumer.concurrency.weather:1}")     private int weatherConcurrency;
 
 
     private final MeterRegistry meterRegistry;
@@ -108,6 +121,8 @@ public class KafkaConsumerConfig {
 
         factory.setConsumerFactory(protobufStockConsumerFactory());
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.MANUAL);
+        factory.setConcurrency(stockConcurrency);
+        factory.setCommonErrorHandler(errorHandler());
         logger.info("Created Protobuf Stock Kafka Listener Container Factory");
         return factory;
     }
@@ -141,6 +156,9 @@ public class KafkaConsumerConfig {
 
         factory.setConsumerFactory(protobufUserEventConsumerFactory());
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.MANUAL);
+        factory.setConcurrency(userEventsConcurrency);
+        factory.setCommonErrorHandler(errorHandler());
+
         logger.info("Created Protobuf User Event Kafka Listener Container Factory");
         return factory;
     }
@@ -163,6 +181,7 @@ public class KafkaConsumerConfig {
 
         factory.addListener(new MicrometerConsumerListener<>(meterRegistry));
 
+
         logger.info("Created Avro Sensor Consumer Factory with group: {}", sensorsConsumerGroupId);
         return factory;
     }
@@ -174,6 +193,8 @@ public class KafkaConsumerConfig {
 
         factory.setConsumerFactory(avroSensorConsumerFactory());
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.MANUAL);
+        factory.setConcurrency(sensorsConcurrency);
+        factory.setCommonErrorHandler(errorHandler());
         logger.info("Created Avro Sensor Listener Container Factory ");
         return factory;
     }
@@ -206,6 +227,8 @@ public class KafkaConsumerConfig {
 
         factory.setConsumerFactory(avroWeatherConsumerFactory());
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.MANUAL);
+        factory.setConcurrency(weatherConcurrency);
+        factory.setCommonErrorHandler(errorHandler());
         logger.info("Created Avro Weather Listener Container Factory");
         return factory;
     }
@@ -218,6 +241,40 @@ public class KafkaConsumerConfig {
         props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
 
         return props;
+    }
+
+    @Bean
+    public DeadLetterPublishingRecoverer deadLetterRecoverer() {
+        // Order matters: first assignable type wins. byte[] covers deserialization failures.
+        Map<Class<?>, KafkaOperations<?, ?>> templates = new LinkedHashMap<>();
+        templates.put(com.google.protobuf.Message.class, dltTemplate(KafkaProtobufSerializer.class));
+        templates.put(org.apache.avro.generic.GenericRecord.class, dltTemplate(KafkaAvroSerializer.class));
+        templates.put(byte[].class, dltTemplate(ByteArraySerializer.class));
+        // partition -1 => let the producer pick, so DLT partition count doesn't have to match
+        return new DeadLetterPublishingRecoverer(templates,
+                (rec, ex) -> new TopicPartition(rec.topic() + ".DLT", -1));
+    }
+
+    private KafkaTemplate<String, Object> dltTemplate(Class<?> valueSerializer) {
+        Map<String, Object> props = new HashMap<>();
+        props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
+        props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
+        props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, valueSerializer);
+        props.put(ProducerConfig.ACKS_CONFIG, "all");
+        props.put("schema.registry.url", schemaRegistryUrl);
+        return new KafkaTemplate<>(new DefaultKafkaProducerFactory<>(props));
+    }
+
+    private DefaultErrorHandler errorHandler() {
+        ExponentialBackOffWithMaxRetries backOff = new ExponentialBackOffWithMaxRetries(3);
+        backOff.setInitialInterval(1_000L);
+        backOff.setMultiplier(2.0);
+        backOff.setMaxInterval(10_000L);
+
+        DefaultErrorHandler handler = new DefaultErrorHandler(deadLetterRecoverer(), backOff);
+        handler.setCommitRecovered(true);   // required with manual acks, otherwise the DLT'd offset isn't committed
+        handler.addNotRetryableExceptions(IllegalArgumentException.class); // bad data won't fix itself
+        return handler;
     }
 
 }

@@ -19,6 +19,10 @@ spec:
         prometheus.io/port: "8084"
         prometheus.io/path: "/actuator/prometheus"
     spec:
+      securityContext:
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
       containers:
       - name: kafka-streams
         image: ghcr.io/jerrygth/kafkaprocessor/kafkastreams:latest
@@ -39,8 +43,8 @@ spec:
           value: "/data/kafka-streams"
         - name: SERVER_PORT
           value: "8084"
-        - name: JAVA_OPTS
-          value: "-Xms256m -Xmx512m -XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
+        - name: JAVA_TOOL_OPTIONS
+          value: "-Xms256m -Xmx512m -XX:+UseContainerSupport"
         volumeMounts:
         - name: streams-state
           mountPath: /data/kafka-streams
@@ -65,22 +69,7 @@ spec:
           periodSeconds: 5
       volumes:
       - name: streams-state
-        persistentVolumeClaim:
-          claimName: kafka-streams-pvc
-
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: kafka-streams-pvc
-  namespace: kafka
-spec:
-  accessModes:
-    - ReadWriteOnce
-  storageClassName: oci-bv
-  resources:
-    requests:
-      storage: 20Gi
+        emptyDir: {} # state is rebuilt from changelog topics on restart
 
 ---
 

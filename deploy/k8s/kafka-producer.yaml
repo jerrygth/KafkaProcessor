@@ -37,14 +37,14 @@ spec:
           value: "3"
         - name: SPRING_KAFKA_PRODUCER_BATCH_SIZE
           value: "16384"
-        - name: SPRING_KAFKA_PRODUCER_LINGER_MS
+        - name: SPRING_KAFKA_PRODUCER_PROPERTIES_LINGER_MS
           value: "5"
         - name: SPRING_KAFKA_PRODUCER_COMPRESSION_TYPE
           value: "snappy"
         - name: SERVER_PORT
           value: "8083"
-        - name: JAVA_OPTS
-          value: "-Xms256m -Xmx512m -XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
+        - name: JAVA_TOOL_OPTIONS
+          value: "-Xms256m -Xmx512m -XX:+UseContainerSupport"
         resources:
           requests:
             memory: 512Mi

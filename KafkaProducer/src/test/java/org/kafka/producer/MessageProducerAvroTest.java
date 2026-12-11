@@ -10,9 +10,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -37,12 +37,6 @@ class MessageProducerAvroTest {
     private Counter messageCounter;
 
     @Mock
-    private Timer messageProductionTime;
-
-    @Mock
-    private Timer.Sample timerSample;
-
-    @Mock
     private KafkaTemplate<String, GenericRecord> avroTemplate;
 
     @Mock
@@ -57,8 +51,7 @@ class MessageProducerAvroTest {
     void setUp() {
 
         meterRegistry = new SimpleMeterRegistry();
-        producer = new MessageProducerAvro(meterRegistry);
-        ReflectionTestUtils.setField(producer, "bootstrapServers", "localhost:9092");
+        producer = new MessageProducerAvro(meterRegistry,new KafkaProperties());
         ReflectionTestUtils.setField(producer, "schemaRegistryUrl", "http://localhost:8081");
         ReflectionTestUtils.setField(producer, "sensorsAvroTopic", "iot-sensors-avro");
         ReflectionTestUtils.setField(producer, "weatherAvroTopic", "weather-data-avro");
@@ -68,11 +61,6 @@ class MessageProducerAvroTest {
         ReflectionTestUtils.setField(producer, "messageCounter", messageCounter);
         ReflectionTestUtils.setField(producer, "avroSensorTemplate", avroTemplate);
         ReflectionTestUtils.setField(producer, "avroWeatherTemplate", avroTemplate);
-
-        /*when(meterRegistry.counter(anyString())).thenReturn(messageCunter);
-        when(meterRegistry.timer(anyString())).thenReturn(messageProductionTime);
-        when(Timer.start(meterRegistry)).thenReturn(timerSample);*/
-
 
     }
 

@@ -8,9 +8,10 @@ spring:
       acks: all
       retries: 3
       batch-size: 16384
-      linger-ms: 5
       compression-type: snappy
       client-id: producer-demo
+      properties:
+        linger.ms: 5
     admin:
       auto-create: false
 producer:

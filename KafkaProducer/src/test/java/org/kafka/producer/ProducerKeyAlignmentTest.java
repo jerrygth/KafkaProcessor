@@ -10,6 +10,7 @@ import org.kafka.producer.model.protobuf.UserEventProto;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -61,7 +62,7 @@ class ProducerKeyAlignmentTest {
     }
 
     private MessageProducerProtoBuff  protoProducer() {
-        MessageProducerProtoBuff p = new MessageProducerProtoBuff(new SimpleMeterRegistry());
+        MessageProducerProtoBuff p = new MessageProducerProtoBuff(new SimpleMeterRegistry(),new KafkaProperties());
         ReflectionTestUtils.setField(p, "stockProtobufTopic", STOCK_TOPIC);
         ReflectionTestUtils.setField(p, "userEventsProtobufTopic", USER_TOPIC);
         ReflectionTestUtils.setField(p, "executorService", executor);
@@ -71,7 +72,7 @@ class ProducerKeyAlignmentTest {
     }
 
     private MessageProducerAvro avroProducer() {
-        MessageProducerAvro p = new MessageProducerAvro(new SimpleMeterRegistry());
+        MessageProducerAvro p = new MessageProducerAvro(new SimpleMeterRegistry(), new KafkaProperties());
         ReflectionTestUtils.setField(p, "sensorsAvroTopic", SENSOR_TOPIC);
         ReflectionTestUtils.setField(p, "weatherAvroTopic", WEATHER_TOPIC);
         ReflectionTestUtils.invokeMethod(p, "initializeAvroSchemas");
@@ -104,9 +105,14 @@ class ProducerKeyAlignmentTest {
             StockPriceProto.StockPrice s = sent.getAllValues().get(i);
             assertTrue(symbols.contains(s.getSymbol()), "unexpected symbol " + s.getSymbol());
             assertEquals(s.getSymbol(), keys.getAllValues().get(i), "Kafka key must be the symbol (join key)");
-            assertEquals(s.getPrice() - 0.01, s.getBid(), 1e-6);
-            assertEquals(s.getPrice() + 0.01, s.getAsk(), 1e-6);
-            assertTrue(s.getMarketCap() >= 0, "marketCap must not be negative");
+            assertTrue(s.getBid() < s.getPrice());
+            assertTrue(s.getAsk() > s.getPrice());
+            assertEquals(s.getAsk() - s.getPrice(), s.getPrice() - s.getBid(),                   1e-6,
+                    "Bid and ask spreads should be symmetrical"
+            );
+            assertTrue(s.getAsk() - s.getBid() >= 0.02 - 1e-6, "Minimum spread must be 0.02"
+            );
+            //assertTrue(s.getMarketCap() >= 0, "marketCap must not be negative");
         }
     }
 

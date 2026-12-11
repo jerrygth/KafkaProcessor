@@ -12,6 +12,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -54,9 +55,8 @@ class MessageProducerProtoBuffTest {
     void setUp() {
 
         meterRegistry = new SimpleMeterRegistry();
-       producer = new MessageProducerProtoBuff(meterRegistry);
+       producer = new MessageProducerProtoBuff(meterRegistry, new KafkaProperties());
 
-        ReflectionTestUtils.setField(producer, "bootstrapServers", "localhost:9092");
         ReflectionTestUtils.setField(producer, "schemaRegistryUrl", "http://localhost:8081");
         ReflectionTestUtils.setField(producer, "stockProtobufTopic", "stock-prices-protobuf");
         ReflectionTestUtils.setField(producer, "userEventsProtobufTopic", "user-events-protobuf");
